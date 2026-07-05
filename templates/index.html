@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PII Leak Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg:#050508; --surface:#0d0d14; --surface2:#12121c;
+  --border:#1e1e2e; --border2:#2a2a3f;
+  --text:#e8e8f0; --muted:#6b6b8a;
+  --NAME:#f59e0b; --EMAIL:#3b82f6; --PHONE:#10b981;
+  --CARD:#ef4444; --ACCOUNT:#8b5cf6; --ADDRESS:#06b6d4; --CITY:#f97316;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Syne',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(59,130,246,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,0.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+body::after{content:'';position:fixed;top:-200px;left:-200px;width:600px;height:600px;background:radial-gradient(circle,rgba(59,130,246,0.06) 0%,transparent 70%);pointer-events:none;z-index:0;}
+.glow2{position:fixed;bottom:-200px;right:-200px;width:700px;height:700px;background:radial-gradient(circle,rgba(139,92,246,0.05) 0%,transparent 70%);pointer-events:none;z-index:0;}
+
+header{position:relative;z-index:10;border-bottom:1px solid var(--border);background:rgba(5,5,8,0.85);backdrop-filter:blur(20px);padding:0 40px;display:flex;align-items:center;height:64px;}
+.logo{display:flex;align-items:center;gap:12px;flex:1;}
+.logo-icon{width:36px;height:36px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 0 20px rgba(59,130,246,0.3);}
+.logo-name{font-size:16px;font-weight:800;letter-spacing:-0.5px;color:#fff;}
+.logo-sub{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:1px;margin-top:1px;}
+.header-r{display:flex;align-items:center;gap:16px;}
+.model-badge{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:4px 10px;letter-spacing:0.5px;}
+.status-pill{display:flex;align-items:center;gap:7px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);border-radius:20px;padding:5px 12px;font-family:'JetBrains Mono',monospace;font-size:10px;color:#10b981;letter-spacing:1px;}
+.pdot{width:6px;height:6px;border-radius:50%;background:#10b981;animation:pdot 2s infinite;}
+@keyframes pdot{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(16,185,129,0.4);}50%{opacity:.7;box-shadow:0 0 0 4px rgba(16,185,129,0);}}
+
+main{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:40px 32px 80px;}
+.hero{text-align:center;margin-bottom:48px;animation:fadeUp .6s ease both;}
+.hero h2{font-size:clamp(26px,5vw,46px);font-weight:800;letter-spacing:-1.5px;line-height:1.1;color:#fff;margin-bottom:12px;}
+.hero h2 span{background:linear-gradient(135deg,#3b82f6,#8b5cf6,#ec4899);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.hero p{font-size:14px;color:var(--muted);font-family:'JetBrains Mono',monospace;letter-spacing:.5px;}
+
+.input-panel{background:var(--surface);border:1px solid var(--border2);border-radius:20px;padding:28px;margin-bottom:32px;animation:fadeUp .6s .1s ease both;position:relative;overflow:hidden;}
+.input-panel::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,#3b82f6,#8b5cf6,#ec4899);}
+.ilabel{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+.ilabel::after{content:'';flex:1;height:1px;background:var(--border);}
+textarea{width:100%;background:rgba(0,0,0,.4);border:1px solid var(--border2);border-radius:12px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:13px;padding:16px 18px;resize:vertical;min-height:140px;outline:none;transition:border-color .2s,box-shadow .2s;line-height:1.8;}
+textarea:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.1);}
+textarea::placeholder{color:#2a2a3f;}
+.scan-btn{width:100%;padding:16px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;border:none;border-radius:12px;font-family:'Syne',sans-serif;font-size:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;cursor:pointer;margin-top:14px;transition:all .2s;position:relative;overflow:hidden;}
+.scan-btn:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(59,130,246,.3);}
+.scan-btn:disabled{background:var(--surface2);color:var(--muted);cursor:not-allowed;transform:none;box-shadow:none;}
+.scan-prog{height:2px;background:var(--border);border-radius:2px;margin-top:12px;overflow:hidden;display:none;}
+.scan-prog-bar{height:100%;width:0;background:linear-gradient(90deg,#3b82f6,#8b5cf6,#ec4899);animation:sprg 1.5s ease-in-out infinite;}
+@keyframes sprg{0%{width:0;margin-left:0;}50%{width:70%;margin-left:0;}100%{width:0;margin-left:100%;}}
+
+#results{display:none;animation:fadeUp .5s ease;}
+
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+.stat-card{background:var(--surface);border:1px solid var(--border2);border-radius:16px;padding:20px;text-align:center;position:relative;overflow:hidden;}
+.stat-card::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;border-radius:0 0 16px 16px;}
+.stat-card:nth-child(1)::after{background:#ef4444;}
+.stat-card:nth-child(2)::after{background:#3b82f6;}
+.stat-card:nth-child(3)::after{background:#8b5cf6;}
+.stat-card:nth-child(4)::after{background:#10b981;}
+.stat-val{font-size:30px;font-weight:800;letter-spacing:-1px;margin-bottom:4px;line-height:1;}
+.stat-lbl{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;}
+
+.sec-card{background:var(--surface);border:1px solid var(--border2);border-radius:16px;padding:22px 24px;margin-bottom:16px;}
+.sec-head{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:10px;}
+.sec-head::after{content:'';flex:1;height:1px;background:var(--border);}
+.esummary{font-size:12px;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-bottom:12px;}
+.etags{display:flex;flex-wrap:wrap;gap:8px;}
+.etag{display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:500;border:1px solid;}
+.edot{width:6px;height:6px;border-radius:50%;}
+
+.pg{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+.pc{background:var(--surface);border:1px solid var(--border2);border-radius:16px;padding:22px 24px;}
+.pc-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.pc-title{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);}
+.copy-btn{background:var(--surface2);border:1px solid var(--border2);color:var(--muted);padding:5px 12px;border-radius:6px;font-size:11px;cursor:pointer;font-family:'JetBrains Mono',monospace;transition:all .15s;letter-spacing:.5px;}
+.copy-btn:hover{border-color:#3b82f6;color:#3b82f6;}
+.ptext{background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.9;min-height:80px;white-space:pre-wrap;word-break:break-word;}
+.rep-btn{width:100%;margin-top:10px;padding:10px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);border-radius:8px;color:#10b981;font-family:'JetBrains Mono',monospace;font-size:11px;cursor:pointer;letter-spacing:1px;transition:all .15s;}
+.rep-btn:hover{background:rgba(16,185,129,.2);}
+
+.hl{border-radius:3px;padding:1px 4px;font-weight:600;}
+.hl-NAME{background:rgba(245,158,11,.2);color:var(--NAME);border-bottom:2px solid var(--NAME);}
+.hl-EMAIL{background:rgba(59,130,246,.2);color:var(--EMAIL);border-bottom:2px solid var(--EMAIL);}
+.hl-PHONE{background:rgba(16,185,129,.2);color:var(--PHONE);border-bottom:2px solid var(--PHONE);}
+.hl-CARD{background:rgba(239,68,68,.2);color:var(--CARD);border-bottom:2px solid var(--CARD);}
+.hl-ACCOUNT{background:rgba(139,92,246,.2);color:var(--ACCOUNT);border-bottom:2px solid var(--ACCOUNT);}
+.hl-ADDRESS{background:rgba(6,182,212,.2);color:var(--ADDRESS);border-bottom:2px solid var(--ADDRESS);}
+.hl-CITY{background:rgba(249,115,22,.2);color:var(--CITY);border-bottom:2px solid var(--CITY);}
+
+.cg{display:grid;grid-template-columns:1fr 2fr;gap:16px;margin-bottom:16px;}
+.cg2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+.cc{background:var(--surface);border:1px solid var(--border2);border-radius:16px;padding:22px 24px;}
+.ct{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:16px;}
+.gauge-wrap{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:120px;}
+.gval{font-size:28px;font-weight:800;letter-spacing:-1px;margin-top:6px;}
+.glvl{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:3px;color:var(--muted);margin-top:4px;text-transform:uppercase;}
+
+.wr{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;}
+.wr:last-child{border-bottom:none;}
+.wtype{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;min-width:90px;}
+.wbw{flex:1;background:var(--border);border-radius:4px;height:6px;overflow:hidden;}
+.wb{height:100%;border-radius:4px;transition:width .8s ease;}
+.ww{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);min-width:36px;text-align:right;}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+@media(max-width:768px){
+  main{padding:24px 16px 60px;}
+  .stats-row{grid-template-columns:1fr 1fr;}
+  .pg,.cg,.cg2{grid-template-columns:1fr;}
+  header{padding:0 16px;}
+  .model-badge{display:none;}
+}
+</style>
+</head>
+<body>
+<div class="glow2"></div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🛡️</div>
+    <div>
+      <div class="logo-name">PII Leak Detector</div>
+      <div class="logo-sub">deBERTa-v3 · NER · Flask Middleware</div>
+    </div>
+  </div>
+  <div class="header-r">
+    <div class="model-badge">v1.0 · Synthetic Dataset</div>
+    <div class="status-pill"><div class="pdot"></div>MODEL ACTIVE</div>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <h2>Protect your prompts<br/>before they <span>leak</span></h2>
+    <p>// scan · score · rewrite · stay safe</p>
+  </div>
+
+  <div class="input-panel">
+    <div class="ilabel">Prompt Input</div>
+    <textarea id="prompt" placeholder="Paste your prompt here...&#10;&#10;Try: My name is John Smith, email john@gmail.com, phone 653-998-1614 and card 4532-1234-5678-9012"></textarea>
+    <div class="scan-prog" id="sp"><div class="scan-prog-bar"></div></div>
+    <button class="scan-btn" id="scanBtn" onclick="scan()">▶ &nbsp; RUN PII SCAN</button>
+  </div>
+
+  <div id="results">
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-val" id="sLevel" style="color:#ef4444">—</div><div class="stat-lbl">Risk Level</div></div>
+      <div class="stat-card"><div class="stat-val" id="sScore" style="color:#3b82f6">0.00</div><div class="stat-lbl">Risk Score</div></div>
+      <div class="stat-card"><div class="stat-val" id="sCount" style="color:#8b5cf6">0</div><div class="stat-lbl">Entities</div></div>
+      <div class="stat-card"><div class="stat-val" id="sTypes" style="color:#10b981">0</div><div class="stat-lbl">PII Types</div></div>
+    </div>
+
+    <div class="sec-card">
+      <div class="sec-head">Detected Entities</div>
+      <div class="esummary" id="esum"></div>
+      <div class="etags" id="etags"></div>
+    </div>
+
+    <div class="pg">
+      <div class="pc">
+        <div class="pc-head">
+          <div class="pc-title">Original Prompt</div>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:#ef4444;letter-spacing:1px;">⚠ CONTAINS PII</span>
+        </div>
+        <div class="ptext" id="orig"></div>
+      </div>
+      <div class="pc">
+        <div class="pc-head">
+          <div class="pc-title">Safe Rewritten Prompt</div>
+          <button class="copy-btn" onclick="copyP()">📋 Copy</button>
+        </div>
+        <div class="ptext" id="safe" style="color:#10b981;"></div>
+        <button class="rep-btn" onclick="repP()">↩ Replace in Input</button>
+      </div>
+    </div>
+
+    <div class="cg">
+      <div class="cc">
+        <div class="ct">Risk Meter</div>
+        <div class="gauge-wrap">
+          <canvas id="gc" height="100"></canvas>
+          <div class="gval" id="gv">0.0</div>
+          <div class="glvl" id="gl">SAFE</div>
+        </div>
+      </div>
+      <div class="cc">
+        <div class="ct">Entity Risk Weights</div>
+        <div style="position:relative;height:160px;"><canvas id="bc"></canvas></div>
+      </div>
+    </div>
+
+    <div class="cg2">
+      <div class="cc">
+        <div class="ct">PII Type Breakdown</div>
+        <div style="position:relative;height:180px;"><canvas id="pc2"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="ct">Scan History</div>
+        <div style="position:relative;height:180px;"><canvas id="hc"></canvas></div>
+      </div>
+    </div>
+
+    <div class="sec-card">
+      <div class="sec-head">Why This Risk Score</div>
+      <div id="why"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const C={NAME:'#f59e0b',EMAIL:'#3b82f6',PHONE:'#10b981',CARD:'#ef4444',ACCOUNT:'#8b5cf6',ADDRESS:'#06b6d4',CITY:'#f97316'};
+const W={NAME:.3,EMAIL:.5,PHONE:.5,ADDRESS:.6,CITY:.2,ACCOUNT:.8,CARD:.9};
+const RC={SAFE:'#10b981',LOW:'#10b981',MEDIUM:'#f59e0b',HIGH:'#f97316',CRITICAL:'#ef4444'};
+const hist=[];
+let gc,bc,pc2,hc;
+
+async function scan(){
+  const p=document.getElementById('prompt').value.trim();
+  if(!p){alert('Please enter a prompt!');return;}
+  const btn=document.getElementById('scanBtn');
+  const sp=document.getElementById('sp');
+  btn.disabled=true;btn.textContent='Scanning...';sp.style.display='block';
+  document.getElementById('results').style.display='none';
+  try{
+    const r=await fetch('/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p})});
+    const d=await r.json();
+    render(d);
+  }catch(e){alert('Error: '+e.message);}
+  sp.style.display='none';btn.disabled=false;btn.textContent='▶   RUN PII SCAN';
+}
+
+function render(d){
+  const{entities=[],risk={level:'SAFE',score:0},safe_prompt='',original_prompt=''}=d;
+  const lv=risk.level||'SAFE',sc=risk.score||0,rc=RC[lv]||'#888';
+  const ut=[...new Set(entities.map(e=>e.type))];
+  document.getElementById('sLevel').textContent=lv;
+  document.getElementById('sLevel').style.color=rc;
+  document.getElementById('sScore').textContent=sc.toFixed(2);
+  document.getElementById('sCount').textContent=entities.length;
+  document.getElementById('sTypes').textContent=ut.length;
+
+  const tc={};
+  entities.forEach(e=>tc[e.type]=(tc[e.type]||0)+1);
+  document.getElementById('esum').textContent=entities.length===0?'No PII detected — prompt is clean ✓':
+    `${entities.length} ${entities.length===1?'entity':'entities'} across ${ut.length} type${ut.length!==1?'s':''} — `+
+    Object.entries(tc).map(([t,n])=>`${n} ${t}`).join(', ');
+
+  const etEl=document.getElementById('etags');etEl.innerHTML='';
+  if(!entities.length){etEl.innerHTML='<span style="color:var(--muted);font-size:12px;font-family:JetBrains Mono,monospace;">No PII found</span>';}
+  else entities.forEach(e=>{
+    const col=C[e.type]||'#888';
+    etEl.innerHTML+=`<span class="etag" style="color:${col};border-color:${col}33;background:${col}11;">
+      <span class="edot" style="background:${col};"></span>
+      <span style="opacity:.65">${e.type}</span>&nbsp;${e.text}
+    </span>`;
+  });
+
+  let hl=original_prompt;
+  [...entities].sort((a,b)=>(b.text?.length||0)-(a.text?.length||0)).forEach(e=>{
+    if(e.text){const esc=e.text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      hl=hl.replace(new RegExp(esc,'g'),`<span class="hl hl-${e.type}">${e.text}</span>`);}
+  });
+  document.getElementById('orig').innerHTML=hl;
+  document.getElementById('safe').textContent=safe_prompt;
+
+  const whyEl=document.getElementById('why');
+  if(!entities.length){whyEl.innerHTML='<p style="color:var(--muted);font-size:13px;font-family:JetBrains Mono,monospace;">No PII — safe to send.</p>';}
+  else{
+    const seen={};entities.forEach(e=>seen[e.type]=(seen[e.type]||0)+(W[e.type]||.3));
+    whyEl.innerHTML=Object.entries(seen).map(([t,w])=>{
+      const col=C[t]||'#888';
+      return`<div class="wr"><span class="wtype" style="color:${col}">${t}</span>
+        <div class="wbw"><div class="wb" style="width:${Math.min(w*100,100)}%;background:${col};"></div></div>
+        <span class="ww">×${w.toFixed(1)}</span></div>`;
+    }).join('')+`<div style="margin-top:12px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);">
+      ${ut.length>=3?'⚡ Combination multiplier ×1.5 applied — mosaic effect':ut.length===2?'⚡ Combination multiplier ×1.2 applied':''}</div>`;
+  }
+
+  doGauge(sc,lv,rc);doBar(entities);doPie(tc);
+  hist.push({l:`#${hist.length+1}`,s:sc,lv});doHist();
+
+  document.getElementById('results').style.display='block';
+  document.getElementById('results').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function doGauge(score,level,color){
+  const p=Math.min(score/5,1);
+  if(gc)gc.destroy();
+  gc=new Chart(document.getElementById('gc'),{type:'doughnut',data:{datasets:[{data:[p,1-p],backgroundColor:[color,'#1e1e2e'],borderWidth:0,circumference:180,rotation:270}]},options:{responsive:true,maintainAspectRatio:false,cutout:'78%',plugins:{legend:{display:false},tooltip:{enabled:false}}}});
+  document.getElementById('gv').textContent=score.toFixed(2);
+  document.getElementById('gv').style.color=color;
+  document.getElementById('gl').textContent=level;
+}
+
+function doBar(entities){
+  if(bc)bc.destroy();if(!entities.length)return;
+  const lb=entities.map(e=>e.type+': '+(e.text.length>16?e.text.slice(0,16)+'…':e.text));
+  const vl=entities.map(e=>W[e.type]||.3);
+  const cl=entities.map(e=>C[e.type]||'#888');
+  bc=new Chart(document.getElementById('bc'),{type:'bar',data:{labels:lb,datasets:[{data:vl,backgroundColor:cl.map(c=>c+'40'),borderColor:cl,borderWidth:1.5,borderRadius:6,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#6b6b8a',font:{size:9,family:'JetBrains Mono'}},grid:{color:'#1e1e2e'}},y:{min:0,max:1,ticks:{color:'#6b6b8a',font:{size:9}},grid:{color:'#1e1e2e'}}}}});
+}
+
+function doPie(tc){
+  if(pc2)pc2.destroy();
+  const lb=Object.keys(tc);if(!lb.length)return;
+  const vl=Object.values(tc),cl=lb.map(l=>C[l]||'#888');
+  pc2=new Chart(document.getElementById('pc2'),{type:'doughnut',data:{labels:lb,datasets:[{data:vl,backgroundColor:cl.map(c=>c+'cc'),borderColor:cl,borderWidth:1.5,hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'#6b6b8a',font:{size:10,family:'JetBrains Mono'},padding:12,boxWidth:10,boxHeight:10}}}}});
+}
+
+function doHist(){
+  if(hc)hc.destroy();
+  hc=new Chart(document.getElementById('hc'),{type:'line',data:{labels:hist.map(s=>s.l),datasets:[{data:hist.map(s=>s.s),borderColor:'#3b82f6',backgroundColor:'rgba(59,130,246,.08)',pointBackgroundColor:hist.map(s=>RC[s.lv]||'#888'),pointBorderColor:hist.map(s=>RC[s.lv]||'#888'),pointRadius:6,tension:.4,fill:true,borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#6b6b8a',font:{size:9,family:'JetBrains Mono'}},grid:{color:'#1e1e2e'}},y:{min:0,ticks:{color:'#6b6b8a',font:{size:9}},grid:{color:'#1e1e2e'}}}}});
+}
+
+function copyP(){
+  navigator.clipboard.writeText(document.getElementById('safe').textContent).then(()=>{
+    const b=document.querySelector('.copy-btn');b.textContent='✅ Copied!';
+    setTimeout(()=>b.textContent='📋 Copy',2000);
+  });
+}
+
+function repP(){
+  document.getElementById('prompt').value=document.getElementById('safe').textContent;
+  document.getElementById('prompt').scrollIntoView({behavior:'smooth'});
+}
+</script>
+</body>
+</html>
