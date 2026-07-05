@@ -1,14 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "PromptShield AI",
+  "name": "PII Leak Detector",
   "version": "2.0",
   "description": "Detects and replaces PII in your ChatGPT prompts before they leak.",
 
   "permissions": ["activeTab", "scripting", "storage"],
 
   "host_permissions": [
-    "http://127.0.0.1:5000/*",
-    "http://localhost:5000/*",
+    "https://aishwariya-m-pii-leak-detector.hf.space/*",
     "https://chatgpt.com/*",
     "https://chat.openai.com/*"
   ],

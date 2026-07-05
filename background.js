@@ -4,7 +4,7 @@
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
   if (request.action === "ANALYZE_PROMPT") {
-    fetch("http://127.0.0.1:5000/analyze", {
+    fetch("https://aishwariya-m-pii-leak-detector.hf.space/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: request.prompt })
